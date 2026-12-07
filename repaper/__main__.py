@@ -3,7 +3,8 @@ Uso:
   python3 -m repaper list                 # lista tabletas ISKN detectadas
   python3 -m repaper sniff [opciones]     # conecta y muestra los eventos
   python3 -m repaper draw  [opciones]     # app de dibujo (Tk); --demo para probar sin tableta
-  python3 -m repaper replay FICHERO.bin   # decodifica una captura hecha con --raw
+  python3 -m repaper tablet [--rotate 90] # tableta gráfica del sistema (mueve el puntero)
+  python3 -m repaper replay FICHERO.bin  # decodifica una captura hecha con --raw
 
 Opciones comunes:
   --dev /dev/hidrawN|/dev/ttyACMN   dispositivo concreto (por defecto: autodetección)
@@ -121,7 +122,15 @@ def main(argv=None) -> int:
     s.set_defaults(fn=cmd_sniff)
     d = sub.add_parser("draw"); _common(d)
     d.add_argument("--demo", action="store_true", help="sin tableta: datos simulados")
+    d.add_argument("--rotate", type=int, choices=[0, 90, 180, 270], default=0,
+                   help="grados que está girada la tableta en sentido horario (0 = vertical)")
     d.set_defaults(fn=cmd_draw)
+    t = sub.add_parser("tablet", help="usar como tableta gráfica del sistema"); _common(t)
+    t.add_argument("--rotate", type=int, choices=[0, 90, 180, 270], default=0,
+                   help="grados que está girada la tableta en sentido horario (0 = vertical)")
+    t.add_argument("--hover-mm", type=float, default=20.0,
+                   help="altura máxima (mm) a la que el lápiz aún mueve el puntero")
+    t.set_defaults(fn=lambda a: __import__("repaper.tablet", fromlist=["run"]).run(a))
     r = sub.add_parser("replay"); r.add_argument("file"); r.add_argument("--no-crc", action="store_true")
     r.set_defaults(fn=cmd_replay)
     args = ap.parse_args(argv)
@@ -129,7 +138,7 @@ def main(argv=None) -> int:
         return args.fn(args)
     except PermissionError as e:
         print(f"Sin permiso para abrir el dispositivo ({e}). Instala la regla udev: "
-              "sudo cp udev/99-repaper.rules /etc/udev/rules.d/ && sudo udevadm control --reload && "
+              "sudo cp udev/70-repaper.rules /etc/udev/rules.d/ && sudo udevadm control --reload && "
               "sudo udevadm trigger  (y reconecta la tableta)", file=sys.stderr)
         return 2
     except FileNotFoundError as e:
