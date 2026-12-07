@@ -1,0 +1,6 @@
+# Tabletas ISKN (Repaper / Slate) — VID 0x2C87
+# Da acceso al usuario con sesión activa (sin sudo) y evita que ModemManager
+# se apodere del puerto serie.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2c87", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="tty",    ATTRS{idVendor}=="2c87", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="usb",    ATTRS{idVendor}=="2c87", ENV{ID_MM_DEVICE_IGNORE}="1"
