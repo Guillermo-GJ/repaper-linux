@@ -15,7 +15,7 @@ sudo apt install python3-tk
 Copia la regla udev, que permite usar la tableta sin sudo:
 
 ```bash
-sudo cp udev/99-repaper.rules /etc/udev/rules.d/
+sudo cp udev/70-repaper.rules /etc/udev/rules.d/
 ```
 
 Recarga las reglas:
@@ -24,7 +24,15 @@ Recarga las reglas:
 sudo udevadm control --reload && sudo udevadm trigger
 ```
 
-Después, desconecta y vuelve a conectar la tableta.
+Después, desconecta y vuelve a conectar la tableta. La regla también da acceso a
+`/dev/uinput`, que necesita el modo tableta gráfica.
+
+Opcional, para quitar el retraso del puntero en el modo tableta gráfica (libinput suaviza
+por defecto las tabletas que no son Wacom). Después hay que cerrar y volver a abrir la sesión:
+
+```bash
+sudo mkdir -p /etc/libinput && sudo cp libinput/local-overrides.quirks /etc/libinput/
+```
 
 ## Uso
 
@@ -40,7 +48,15 @@ Muestra los eventos en la terminal y guarda una captura en bruto:
 python3 -m repaper sniff --raw captura.bin
 ```
 
-Abre la app de dibujo:
+Usa la tableta como tableta gráfica del sistema: el lápiz mueve el puntero y al tocar hace
+clic, en cualquier programa. `--rotate` indica cuántos grados está girada en sentido horario
+(270 = en horizontal con el cable USB a la izquierda). Ctrl+C para salir:
+
+```bash
+python3 -m repaper tablet --rotate 270
+```
+
+Abre la app de dibujo (admite el mismo `--rotate`):
 
 ```bash
 python3 -m repaper draw
@@ -81,7 +97,8 @@ Hay tests opcionales que comparan esta implementación con la biblioteca oficial
 - [x] Transporte HID (`hidraw`) y serie (`ttyACM`).
 - [x] Lápiz 2D, 3D y en coma flotante, batería, botones y descripción.
 - [x] App de dibujo con exportación a SVG.
-- [ ] Validación con la tableta real.
+- [x] Validación con la tableta real (Slate29, firmware 4.0.25, por USB `hidraw`).
+- [x] Modo tableta gráfica del sistema (uinput), con giro.
 - [ ] Importar los dibujos guardados en la tableta (modo Repaper Only / SD).
 - [ ] Presión del lápiz.
 - [ ] Bluetooth LE.

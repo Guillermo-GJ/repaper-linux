@@ -23,13 +23,14 @@ class DrawApp:
         self.strokes: list[list[tuple[float, float]]] = []
         self.current: list[tuple[float, float]] | None = None
         self.width = 1.5
-        self.rot = 0
+        self.rot = (getattr(args, 'rotate', 0) or 0) // 90
         self.flip_h = self.flip_v = False
         self.page_w, self.page_h = DEFAULT_W_MM, DEFAULT_H_MM
         self.origin = (0.0, 0.0)
 
         root.title("Repaper libre")
-        self.canvas = tk.Canvas(root, bg="white", width=640, height=820, highlightthickness=0)
+        cw, ch = (1000, 720) if self.rot % 2 else (640, 820)
+        self.canvas = tk.Canvas(root, bg="white", width=cw, height=ch, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.status = tk.StringVar(value="Conectando…")
         tk.Label(root, textvariable=self.status, anchor="w", font=("TkFixedFont", 9)).pack(fill="x")

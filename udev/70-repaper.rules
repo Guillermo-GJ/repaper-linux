@@ -1,6 +1,11 @@
 # Tabletas ISKN (Repaper / Slate) — VID 0x2C87
+# Debe ir antes de 73-seat-late.rules: ahí se aplica el TAG uaccess.
 # Da acceso al usuario con sesión activa (sin sudo) y evita que ModemManager
 # se apodere del puerto serie.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2c87", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="tty",    ATTRS{idVendor}=="2c87", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="usb",    ATTRS{idVendor}=="2c87", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# Modo tableta gráfica (python3 -m repaper tablet): permite crear el dispositivo
+# virtual de entrada sin sudo.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
