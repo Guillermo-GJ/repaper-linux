@@ -97,4 +97,9 @@ dibujos guardados en la tableta y Bluetooth LE.
 El [README en inglés](README.md) explica cómo colaborar, y los cambios están en el
 [changelog](CHANGELOG.md).
 
+## Licencia
+
+Copyright © 2026 Guillermo-GJ. Publicado con la [Licencia Pública General de GNU v3.0](LICENSE): puedes
+usarlo, cambiarlo y compartirlo, siempre que lo que distribuyas siga con la misma licencia.
+
 *Este proyecto no tiene relación con ISKN. Repaper, Slate y Repaper Studio son sus marcas.*
