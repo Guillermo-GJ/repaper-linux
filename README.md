@@ -1,112 +1,116 @@
 # repaper-linux
 
-Cliente libre para Linux (probado para Ubuntu) para las tabletas **ISKN Repaper / Slate**. Está escrito desde cero a partir de la ingeniería inversa del protocolo; los detalles están en [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
+[![CI](https://github.com/Guillermo-GJ/repaper-linux/actions/workflows/ci.yml/badge.svg)](https://github.com/Guillermo-GJ/repaper-linux/actions/workflows/ci.yml)
 
-Solo usa Python 3 y Tkinter, sin otras dependencias.
+**English** · [Español](README.es.md)
 
-## Instalación
+Open client and graphics tablet driver for the **ISKN Repaper and Slate** on Linux, where their
+official app does not run. It was written from scratch by reverse engineering the protocol, which is
+documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-Instala Tkinter:
+- **Graphics tablet mode:** the pen moves the pointer and clicks in any program, on X11 and Wayland.
+- **Tablet buttons** send keyboard shortcuts, such as undo.
+- **Drawing app** that exports to SVG.
+- **Exploration tools** to capture and decode what the tablet sends.
 
-```bash
-sudo apt install python3-tk
-```
+It is plain Python 3, without dependencies. For taking notes with the tablet, see
+[Tiza](https://github.com/Guillermo-GJ/tiza), a whiteboard that works well with it.
 
-Copia la regla udev, que permite usar la tableta sin sudo:
-
-```bash
-sudo cp udev/70-repaper.rules /etc/udev/rules.d/
-```
-
-Recarga las reglas:
+## Installation
 
 ```bash
-sudo udevadm control --reload && sudo udevadm trigger
+git clone https://github.com/Guillermo-GJ/repaper-linux && cd repaper-linux
 ```
 
-Después, desconecta y vuelve a conectar la tableta. La regla también da acceso a
-`/dev/uinput`, que necesita el modo tableta gráfica.
+Copy the udev rule, which lets you use the tablet without sudo, and reload the rules:
 
-Opcional, para quitar el retraso del puntero en el modo tableta gráfica (libinput suaviza
-por defecto las tabletas que no son Wacom). Después hay que cerrar y volver a abrir la sesión:
+```bash
+sudo cp udev/70-repaper.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+```
+
+Then unplug the tablet and plug it in again.
+
+Optional: libinput smooths tablets that are not Wacom's, which feels like a lag of the pointer. This
+turns it off, after logging out and in again:
 
 ```bash
 sudo mkdir -p /etc/libinput && sudo cp libinput/local-overrides.quirks /etc/libinput/
 ```
 
-## Uso
+The drawing app also needs Tkinter:
 
-Comprueba que se detecta la tableta:
+```bash
+sudo apt install python3-tk
+```
+
+## Usage
+
+Check that the tablet is detected:
 
 ```bash
 python3 -m repaper list
 ```
 
-Muestra los eventos en la terminal y guarda una captura en bruto:
-
-```bash
-python3 -m repaper sniff --raw captura.bin
-```
-
-Usa la tableta como tableta gráfica del sistema: el lápiz mueve el puntero y al tocar hace
-clic, en cualquier programa. `--rotate` indica cuántos grados está girada en sentido horario
-(270 = en horizontal con el cable USB a la izquierda). Ctrl+C para salir:
+Use it as a graphics tablet. `--rotate` is how many degrees it is turned clockwise; 270 is landscape
+with the USB cable on the left:
 
 ```bash
 python3 -m repaper tablet --rotate 270
 ```
 
-En este modo los dos botones de la tableta mandan atajos de teclado: el 1, F9 (pone y quita la
-goma en la aplicación Pizarra) y el 2, Ctrl+Z (deshacer en cualquier programa). Se cambian así:
+In this mode, button 1 sends F9 (it toggles the eraser in Tiza) and button 2 sends Ctrl+Z. Both can
+be changed, and `none` turns one off:
 
 ```bash
-python3 -m repaper tablet --rotate 270 --boton1 ctrl+z --boton2 ctrl+shift+z
+python3 -m repaper tablet --rotate 270 --button1 ctrl+z --button2 ctrl+shift+z
 ```
 
-Abre la app de dibujo (admite el mismo `--rotate`):
+Open the drawing app, or try it without a tablet:
 
 ```bash
 python3 -m repaper draw
 ```
 
-Prueba la app sin tableta, con datos simulados:
-
 ```bash
 python3 -m repaper draw --demo
 ```
 
-Atajos de la app de dibujo:
-- `c` borra.
-- `s` guarda en SVG.
-- `r` rota 90°.
-- `h` y `v` hacen espejo horizontal y vertical.
-- `+` y `-` cambian el grosor.
-- `q` sale.
-- El botón 1 de la tableta empieza una página nueva.
+### If nothing arrives
 
-Si no llega nada:
-1. Prueba el otro formato de suscripción (`--fmt new` o `--fmt old`).
-2. Prueba con todos los bits de la máscara (`--mask 0xffff`).
-3. Elige el dispositivo a mano (`--dev /dev/hidrawN`).
-4. Guarda siempre una captura con `--raw`; luego se puede analizar con `python3 -m repaper replay captura.bin`.
-
-## Tests
+Print the events and save a raw capture, which can be decoded later with
+`python3 -m repaper replay capture.bin`:
 
 ```bash
-python3 -m unittest -v tests/test_protocol.py
+python3 -m repaper sniff --raw capture.bin
 ```
 
-Hay tests opcionales que comparan esta implementación con la biblioteca oficial de ISKN (`libISKN_APId.so`, del repositorio público ISKN/Pulse). Se activan con `ISKN_LIB=/ruta/libISKN_APId.so`.
+If it stays silent, try the other subscription format (`--fmt new` or `--fmt old`), every bit of the
+mask (`--mask 0xffff`) or a specific device (`--dev /dev/hidrawN`).
 
-## Estado
+## Status
 
-- [x] Protocolo de bloques (firma, CRC y tabla de tamaños), contrastado con el SDK oficial y con RepaperStudio.
-- [x] Transporte HID (`hidraw`) y serie (`ttyACM`).
-- [x] Lápiz 2D, 3D y en coma flotante, batería, botones y descripción.
-- [x] App de dibujo con exportación a SVG.
-- [x] Validación con la tableta real (Slate29, firmware 4.0.25, por USB `hidraw`).
-- [x] Modo tableta gráfica del sistema (uinput), con giro.
-- [ ] Botones de la tableta como atajos de teclado: hecho, falta probarlo con la tableta.
-- [ ] Importar los dibujos guardados en la tableta (modo Repaper Only / SD).
-- [ ] Presión del lápiz.
-- [ ] Bluetooth LE.
+| | |
+|---|---|
+| Block protocol, checked against the official SDK and RepaperStudio | Done |
+| Pen, description and battery over USB | Done, tested with a Slate29 (firmware 4.0.25) |
+| Graphics tablet mode | Done, tested with the same tablet |
+| Buttons as keyboard shortcuts | Done, **not tested with a tablet yet** |
+| Pen pressure | Pending |
+| Drawings stored in the tablet | Pending |
+| Bluetooth LE | Pending |
+
+## Development
+
+```bash
+python3 -m unittest
+```
+
+Some optional tests compare this implementation with ISKN's own library, `libISKN_APId.so` from the
+public repository ISKN/Pulse. They run when `ISKN_LIB=/path/to/libISKN_APId.so` is set.
+
+The code is checked and formatted with [Ruff](https://docs.astral.sh/ruff/). The project follows
+[Git flow](https://nvie.com/posts/a-successful-git-branching-model/): work happens in `feature/…` and
+`fix/…` branches that are merged into `develop`, and each release is merged into `main` and tagged.
+Changes are listed in the [changelog](CHANGELOG.md).
+
+*This project is not affiliated with ISKN. Repaper, Slate and Repaper Studio are its trademarks.*
