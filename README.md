@@ -113,4 +113,9 @@ The code is checked and formatted with [Ruff](https://docs.astral.sh/ruff/). The
 `fix/…` branches that are merged into `develop`, and each release is merged into `main` and tagged.
 Changes are listed in the [changelog](CHANGELOG.md).
 
+## License
+
+Copyright © 2026 Guillermo-GJ. Released under the [GNU General Public License v3.0](LICENSE): you can use,
+change and share it, as long as what you distribute stays under the same license.
+
 *This project is not affiliated with ISKN. Repaper, Slate and Repaper Studio are its trademarks.*
