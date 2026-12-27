@@ -108,10 +108,8 @@ python3 -m unittest
 Some optional tests compare this implementation with ISKN's own library, `libISKN_APId.so` from the
 public repository ISKN/Pulse. They run when `ISKN_LIB=/path/to/libISKN_APId.so` is set.
 
-The code is checked and formatted with [Ruff](https://docs.astral.sh/ruff/). The project follows
-[Git flow](https://nvie.com/posts/a-successful-git-branching-model/): work happens in `feature/…` and
-`fix/…` branches that are merged into `develop`, and each release is merged into `main` and tagged.
-Changes are listed in the [changelog](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the conventions and the branches, the
+[changelog](CHANGELOG.md) for what changed in each version.
 
 ## License
 
