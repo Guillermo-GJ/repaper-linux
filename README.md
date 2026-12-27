@@ -56,6 +56,13 @@ clic, en cualquier programa. `--rotate` indica cuántos grados está girada en s
 python3 -m repaper tablet --rotate 270
 ```
 
+En este modo los dos botones de la tableta mandan atajos de teclado: el 1, F9 (pone y quita la
+goma en la aplicación Pizarra) y el 2, Ctrl+Z (deshacer en cualquier programa). Se cambian así:
+
+```bash
+python3 -m repaper tablet --rotate 270 --boton1 ctrl+z --boton2 ctrl+shift+z
+```
+
 Abre la app de dibujo (admite el mismo `--rotate`):
 
 ```bash
@@ -99,6 +106,7 @@ Hay tests opcionales que comparan esta implementación con la biblioteca oficial
 - [x] App de dibujo con exportación a SVG.
 - [x] Validación con la tableta real (Slate29, firmware 4.0.25, por USB `hidraw`).
 - [x] Modo tableta gráfica del sistema (uinput), con giro.
+- [ ] Botones de la tableta como atajos de teclado: hecho, falta probarlo con la tableta.
 - [ ] Importar los dibujos guardados en la tableta (modo Repaper Only / SD).
 - [ ] Presión del lápiz.
 - [ ] Bluetooth LE.

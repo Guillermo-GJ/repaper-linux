@@ -56,7 +56,7 @@ BLOCK_SIZES = {
     0x05: 13,  # PEN_3D            X,Y,Z,ZPaper,Rx,Ry (s16), contacto (u8)
     0x06: 10,  # OBJECT_3D         X,Y,Z,Rx,Ry (s16)
     0x07: 13,  # ACCELEROMETER     Ax,Ay,Az (f32), operación (u8)
-    0x08: 1,   # HARDWARE          evento (2 botón1, 3 botón2, 4 SD fuera, 5 SD dentro)
+    0x08: 1,   # HARDWARE          evento (2 botón1, 3 botón2, 4 y 5 = largas, ver Hardware)
     0x09: 7,   # DISK_STATUS       estado (u8), espacio libre (u32), nº ficheros (u16)
     0x0A: 13,  # FILE_DESCRIPTOR
     0x0B: 77,  # FILE_CONTENT
@@ -225,7 +225,11 @@ class Hardware:
 
     @property
     def name(self) -> str:
-        return {2: "BUTTON1", 3: "BUTTON2", 4: "SDCARD_OUT", 5: "SDCARD_IN"}.get(self.event, f"?{self.event}")
+        # Según el despachador de RepaperStudio (tabla de saltos en 0x1803ED8). En el SDK de
+        # 2015, para la Slate original, 4 y 5 eran la tarjeta SD.
+        return {2: "BUTTON1", 3: "BUTTON2", 4: "BUTTON1_LONG", 5: "BUTTON2_LONG", 6: "SDCARD", 7: "SDCARD",
+                0x0A: "BUTTON1_DOWN", 0x0B: "BUTTON2_DOWN", 0x0F: "BUTTON1_UP",
+                0x10: "BUTTON2_UP"}.get(self.event, f"?{self.event}")
 
 
 @dataclass

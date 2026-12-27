@@ -7,7 +7,7 @@ import time
 
 from . import protocol as P
 from .device import Slate
-from .uinput import VirtualTablet
+from .uinput import VirtualKeyboard, VirtualTablet
 
 
 def make_mapper(d: P.Description, rotate: int):
@@ -27,6 +27,11 @@ def make_mapper(d: P.Description, rotate: int):
     if rotate == 270:
         return H, W, lambda x, y: (y - y0, W - (x - x0))
     raise ValueError("rotate debe ser 0, 90, 180 o 270")
+
+
+def boton(ev) -> int | None:
+    """Botón (1 o 2) al que corresponde un evento de hardware; corta y larga hacen lo mismo."""
+    return {2: 1, 4: 1, 3: 2, 5: 2}.get(ev.event) if isinstance(ev, P.Hardware) else None
 
 
 def run(args) -> int:
@@ -49,6 +54,9 @@ def run(args) -> int:
     unit_per_mm = round(1 / d.scale)
     hover_raw = int(args.hover_mm * unit_per_mm)
     vt = VirtualTablet(max_x, max_y, unit_per_mm, max_distance=hover_raw)
+    atajos = {1: args.boton1, 2: args.boton2}
+    teclas = {k for a in atajos.values() for k in a}
+    vk = VirtualKeyboard(teclas) if teclas else None
     lock = threading.Lock()
     has_3d = [False]
 
@@ -56,6 +64,10 @@ def run(args) -> int:
         if isinstance(ev, Exception):
             print("ERROR:", ev)
             stop.set()
+            return
+        b = boton(ev)
+        if b and vk and atajos[b]:
+            vk.pulsar(atajos[b])
             return
         if not isinstance(ev, P.Pen) or ev.source == 0x11:
             return
@@ -88,5 +100,7 @@ def run(args) -> int:
     finally:
         with lock:
             vt.close()
+            if vk:
+                vk.close()
         slate.close()
     return 0

@@ -130,6 +130,17 @@ def main(argv=None) -> int:
                    help="grados que está girada la tableta en sentido horario (0 = vertical)")
     t.add_argument("--hover-mm", type=float, default=20.0,
                    help="altura máxima (mm) a la que el lápiz aún mueve el puntero")
+    from .uinput import codigos
+
+    def atajo(s: str) -> list[int]:
+        try:
+            return codigos(s)
+        except ValueError as e:
+            raise argparse.ArgumentTypeError(str(e)) from None
+    t.add_argument("--boton1", type=atajo, default="f9", metavar="TECLAS",
+                   help="atajo que manda el botón 1 (por defecto f9: goma en la pizarra); «nada» lo desactiva")
+    t.add_argument("--boton2", type=atajo, default="ctrl+z", metavar="TECLAS",
+                   help="atajo que manda el botón 2 (por defecto ctrl+z: deshacer)")
     t.set_defaults(fn=lambda a: __import__("repaper.tablet", fromlist=["run"]).run(a))
     r = sub.add_parser("replay"); r.add_argument("file"); r.add_argument("--no-crc", action="store_true")
     r.set_defaults(fn=cmd_replay)
