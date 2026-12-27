@@ -34,6 +34,52 @@ UI_SET_PROPBIT = _IOW(110, 4)
 
 PRESSURE_MAX = 1023
 
+# Teclas que se pueden asignar a los botones de la tableta (posición física, teclado QWERTY)
+TECLAS = {"ctrl": 29, "shift": 42, "mayus": 42, "alt": 56, "super": 125, "espacio": 57, "intro": 28,
+          "esc": 1, "tab": 15, "supr": 111, "retroceso": 14, "repag": 104, "avpag": 109,
+          "izquierda": 105, "derecha": 106, "arriba": 103, "abajo": 108,
+          **{f"f{i}": 58 + i for i in range(1, 11)}, "f11": 87, "f12": 88,
+          **{c: 2 + i for i, c in enumerate("1234567890")},
+          **{c: 16 + i for i, c in enumerate("qwertyuiop")},
+          **{c: 30 + i for i, c in enumerate("asdfghjkl")},
+          **{c: 44 + i for i, c in enumerate("zxcvbnm")}}
+
+
+def codigos(combinacion: str) -> list[int]:
+    """'ctrl+z' -> [29, 44]. 'nada' -> []."""
+    c = combinacion.strip().lower()
+    if c in ("", "nada"):
+        return []
+    try:
+        return [TECLAS[t.strip()] for t in c.split("+")]
+    except KeyError as e:
+        raise ValueError(f"tecla desconocida: {e.args[0]}. Valen: {', '.join(TECLAS)}") from None
+
+
+class VirtualKeyboard:
+    """Teclado virtual con el que los botones de la tableta mandan atajos a cualquier programa."""
+
+    def __init__(self, teclas: set[int], name: str = "ISKN Repaper (botones)"):
+        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
+        for k in teclas:
+            fcntl.ioctl(self.fd, UI_SET_KEYBIT, k)
+        fcntl.ioctl(self.fd, UI_DEV_SETUP, struct.pack("<4H80sI", BUS_USB, 0x2C87, 0x0002, 1, name.encode()[:79], 0))
+        fcntl.ioctl(self.fd, UI_DEV_CREATE)
+
+    def pulsar(self, teclas: list[int]) -> None:
+        for valor, orden in ((1, teclas), (0, teclas[::-1])):
+            for k in orden:
+                os.write(self.fd, struct.pack("llHHi", 0, 0, EV_KEY, k, valor))
+                os.write(self.fd, struct.pack("llHHi", 0, 0, EV_SYN, SYN_REPORT, 0))
+            time.sleep(0.01)
+
+    def close(self) -> None:
+        try:
+            fcntl.ioctl(self.fd, UI_DEV_DESTROY)
+        finally:
+            os.close(self.fd)
+
 
 class VirtualTablet:
     """Tableta de lápiz. x/y en unidades crudas (0..max_x, 0..max_y); resolution = unidades/mm."""

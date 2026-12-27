@@ -59,7 +59,7 @@ El despachador de bloques entrantes está en `0x55D3B0` (tabla de saltos en `0x1
 | `0x05` | 13 | Pen3D: `s16` X, Y, Z, ZPaper, Rx, Ry · `u8` contacto (Repaper invierte Z si es > 0) |
 | `0x06` | 10 | Objeto 3D: `s16` X, Y, Z, Rx, Ry |
 | `0x07` | 13 | Acelerómetro: `f32` Ax, Ay, Az · `u8` |
-| `0x08` | 1 | Hardware: 2 botón 1, 3 botón 2, 4 sale la SD, 5 entra la SD |
+| `0x08` | 1 | Hardware (tabla de saltos en `0x1803ED8`): 2 y 3 pulsación corta de los botones 1 y 2, 4 y 5 pulsación larga, 6 y 7 tarjeta SD, `0x0A`–`0x0E` se aprieta un botón (1 a 5), `0x0F`–`0x13` se suelta. En el SDK de 2015 (Slate original), 4 y 5 eran la SD |
 | `0x09` | 7 | Disco: `u8` estado, `u32` espacio libre, `u16` número de ficheros |
 | `0x0D` | 5 | Error: `u8` código, `s32` parámetro |
 | `0x11` | 13 | **Pen2D en coma flotante** (Repaper): `f32` X, Y · `s16` Rx, Ry · `u8` contacto |

@@ -89,6 +89,22 @@ class TestDecoder(unittest.TestCase):
         self.assertTrue(e.contact)
 
 
+class TestBotones(unittest.TestCase):
+    def test_atajos(self):
+        from repaper.uinput import codigos
+        self.assertEqual(codigos("Ctrl+Z"), [29, 44])
+        self.assertEqual(codigos("F9"), [67])
+        self.assertEqual(codigos("nada"), [])
+        with self.assertRaises(ValueError):
+            codigos("ctrl+ñ")
+
+    def test_que_boton_es(self):
+        from repaper.tablet import boton
+        ev = [P.parse_block(P.Block(0x08, bytes([n]))) for n in range(8)]
+        self.assertEqual([boton(e) for e in ev], [None, None, 1, 2, 1, 2, None, None])
+        self.assertIsNone(boton(P.Status(50, False)))
+
+
 @unittest.skipUnless(ISKN_LIB and os.path.exists(ISKN_LIB), "define ISKN_LIB=/ruta/libISKN_APId.so")
 class TestAgainstOfficialSDK(unittest.TestCase):
     """Compara con el código de ISKN (SDK oficial para Linux x64)."""
