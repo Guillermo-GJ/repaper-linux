@@ -1,31 +1,32 @@
 """
-Protocolo de bloques ISKN (Slate / Repaper), reconstruido por ingeniería inversa.
+ISKN block protocol (Slate / Repaper), rebuilt by reverse engineering.
 
-Fuentes:
-  * SDK oficial ISKN_API para Linux x64 (libISKN_APId.so, repo github.com/ISKN/Pulse):
+Sources:
+  * The official ISKN_API SDK for Linux x64 (libISKN_APId.so, repo github.com/ISKN/Pulse):
     BlockManager::FindSignature / DecodeBlock / InitDataBlockSize, crc16_ccitt,
     ComputerToDeviceBlock, BlockRequest, BlockAutoRegister.
-  * RepaperStudio.exe (Windows, Qt5/MinGW): tabla de tamaños en 0x647A40,
-    firma en 0x647AA9, serializador en 0x5650A0, despachador en 0x55D3B0.
+  * RepaperStudio.exe (Windows, Qt5/MinGW): size table at 0x647A40, signature at 0x647AA9,
+    serializer at 0x5650A0, dispatcher at 0x55D3B0.
 
-Formato de un bloque (en ambos sentidos):
+Format of a block (in both directions):
 
-    B3 A5 E1 | tipo (u8) | datos (longitud fija según el tipo) | CRC16 (LE)
+    B3 A5 E1 | type (u8) | data (fixed length for each type) | CRC16 (LE)
 
-El CRC es CRC-16/CCITT (XMODEM: poli 0x1021, init 0x0000, sin reflejar)
-calculado SOLO sobre los datos (no incluye la firma ni el tipo).
-Todos los campos multi-byte son little-endian y las estructuras están empaquetadas.
+The CRC is CRC-16/CCITT (XMODEM: poly 0x1021, init 0x0000, not reflected), computed over the
+data ONLY (neither the signature nor the type). Multi-byte fields are little-endian and
+structures are packed.
 """
+
 from __future__ import annotations
 
 import struct
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Iterator, Optional
 
 SIGNATURE = b"\xb3\xa5\xe1"
 
 # --------------------------------------------------------------------------
-# CRC-16/CCITT (idéntico a crc16_ccitt() de libISKN_API: tabla 0x0000,0x1021,...)
+# CRC-16/CCITT (same as crc16_ccitt() in libISKN_API: table 0x0000,0x1021,...)
 # --------------------------------------------------------------------------
 _CRC_TABLE = []
 for _i in range(256):
@@ -43,28 +44,28 @@ def crc16_ccitt(data: bytes) -> int:
 
 
 # --------------------------------------------------------------------------
-# Tipos de bloque y tamaños de datos.
-# 1..13 coinciden con el SDK público (ISKN_API::EventType).
-# El resto se ha sacado de la tabla de RepaperStudio.exe (0x647A40);
-# sus nombres son provisionales salvo los que se indican.
+# Block types and data sizes.
+# 1..13 match the public SDK (ISKN_API::EventType).
+# The rest come from the table in RepaperStudio.exe (0x647A40);
+# their names are provisional unless stated otherwise.
 # --------------------------------------------------------------------------
 BLOCK_SIZES = {
-    0x01: 2,   # STATUS            batería %, cargando
-    0x02: 36,  # DESCRIPTION       tamaño, zona activa, nombre, firmware
-    0x03: 2,   # SOFTWARE          objectID, tipo (1 IN, 2 OUT, 3 HANDSHAKE)
-    0x04: 9,   # PEN_2D            X,Y,Rx,Ry (s16), contacto (u8)
-    0x05: 13,  # PEN_3D            X,Y,Z,ZPaper,Rx,Ry (s16), contacto (u8)
+    0x01: 2,  # STATUS            battery %, charging
+    0x02: 36,  # DESCRIPTION       size, active area, name, firmware
+    0x03: 2,  # SOFTWARE          objectID, kind (1 IN, 2 OUT, 3 HANDSHAKE)
+    0x04: 9,  # PEN_2D            X,Y,Rx,Ry (s16), contact (u8)
+    0x05: 13,  # PEN_3D            X,Y,Z,ZPaper,Rx,Ry (s16), contact (u8)
     0x06: 10,  # OBJECT_3D         X,Y,Z,Rx,Ry (s16)
-    0x07: 13,  # ACCELEROMETER     Ax,Ay,Az (f32), operación (u8)
-    0x08: 1,   # HARDWARE          evento (2 botón1, 3 botón2, 4 y 5 = largas, ver Hardware)
-    0x09: 7,   # DISK_STATUS       estado (u8), espacio libre (u32), nº ficheros (u16)
+    0x07: 13,  # ACCELEROMETER     Ax,Ay,Az (f32), operation (u8)
+    0x08: 1,  # HARDWARE          event (2 button1, 3 button2, 4 and 5 long, see Hardware)
+    0x09: 7,  # DISK_STATUS       state (u8), free space (u32), files (u16)
     0x0A: 13,  # FILE_DESCRIPTOR
     0x0B: 77,  # FILE_CONTENT
-    0x0C: 9,   # OPERATION_STATUS
-    0x0D: 5,   # ERROR             código (u8), parámetro (s32)
+    0x0C: 9,  # OPERATION_STATUS
+    0x0D: 5,  # ERROR             code (u8), parameter (s32)
     0x0E: 9,
-    0x0F: 12,  # (Repaper) 12 bytes copiados tal cual a un QByteArray
-    0x11: 13,  # PEN_2D_FLOAT      X,Y (f32), Rx,Ry (s16), contacto (u8)  [Repaper]
+    0x0F: 12,  # (Repaper) 12 bytes copied as they are into a QByteArray
+    0x11: 13,  # PEN_2D_FLOAT      X,Y (f32), Rx,Ry (s16), contact (u8)  [Repaper]
     0x13: 36,
     0x14: 68,
     0x17: 33,
@@ -75,15 +76,15 @@ BLOCK_SIZES = {
     0x30: 15,
     0x31: 24,
     0x32: 9,
-    0x33: 2,   # (ordenador→tableta) SUBSCRIBE  máscara u16  (firmware antiguo)
-    0x34: 1,   # (ordenador→tableta) REQUEST    tipo de petición
+    0x33: 2,  # (computer→tablet) SUBSCRIBE  u16 mask  (old firmware)
+    0x34: 1,  # (computer→tablet) REQUEST    kind of request
     0x35: 15,
     0x36: 14,
     0x37: 4,
     0x38: 20,
     0x39: 58,
     0x3C: 50,
-    0x3D: 8,   # (ordenador→tableta) SUBSCRIBE  máscara u64  (firmware nuevo)
+    0x3D: 8,  # (computer→tablet) SUBSCRIBE  u64 mask  (new firmware)
     0x60: 50,
     0x61: 14,
     0x62: 1,
@@ -92,12 +93,12 @@ BLOCK_SIZES = {
     0x66: 18,
 }
 
-# Comandos ordenador -> tableta
+# Commands, computer -> tablet
 CMD_SUBSCRIBE_16 = 0x33
 CMD_REQUEST = 0x34
 CMD_SUBSCRIBE_64 = 0x3D
 
-# Peticiones (ISKN_API::SingleRequestBlockType)
+# Requests (ISKN_API::SingleRequestBlockType)
 REQ_STATUS = 1
 REQ_DESCRIPTION = 2
 REQ_OBJECT_STATUS = 3
@@ -109,7 +110,7 @@ REQ_DISK_STATUS = 9
 REQ_DIRECTORY = 10
 REQ_NEW_PAGE = 11
 
-# Máscara de suscripción (ISKN_API::AutoBlockType)
+# Subscription mask (ISKN_API::AutoBlockType)
 AUTO_NONE = 0
 AUTO_STATUS = 1 << 0
 AUTO_SOFTWARE_EVENTS = 1 << 1
@@ -122,15 +123,15 @@ AUTO_DISK_STATUS = 1 << 7
 AUTO_ERROR = 1 << 8
 AUTO_ALL = 0xFFFF
 
-#: Máscara base que manda RepaperStudio al conectar (CoreSlateController,
+#: Base mask sent by RepaperStudio when it connects (CoreSlateController,
 #: 0x4C788D): STATUS | SOFTWARE | HARDWARE | DISK_STATUS.
 REPAPER_STUDIO_BASE_MASK = 0xC3
-#: Lo que usamos por defecto: lo anterior + lápiz 2D + lápiz 3D.
+#: What we use by default: the above + 2D pen + 3D pen.
 DEFAULT_MASK = REPAPER_STUDIO_BASE_MASK | AUTO_PEN_2D | AUTO_PEN_3D
 
 
 # --------------------------------------------------------------------------
-# Codificación de comandos
+# Encoding commands
 # --------------------------------------------------------------------------
 def encode_block(block_type: int, payload: bytes = b"") -> bytes:
     crc = crc16_ccitt(payload)
@@ -148,7 +149,7 @@ def cmd_subscribe(mask: int, new_format: bool) -> bytes:
 
 
 def firmware_uses_64bit_subscribe(fw: bytes) -> bool:
-    """Réplica de la lógica de RepaperStudio (0x565430)."""
+    """Same logic as RepaperStudio (0x565430)."""
     if len(fw) < 3:
         return False
     major, third = fw[0], fw[2]
@@ -160,7 +161,7 @@ def firmware_uses_64bit_subscribe(fw: bytes) -> bool:
 
 
 # --------------------------------------------------------------------------
-# Eventos decodificados
+# Decoded events
 # --------------------------------------------------------------------------
 @dataclass
 class Block:
@@ -188,7 +189,7 @@ class Description:
 
     @property
     def scale(self) -> float:
-        """mm por unidad cruda (EventDescription::computeScalingFactor)."""
+        """mm per raw unit (EventDescription::computeScalingFactor)."""
         return 0.01 if self.slate_width > 9999 else 0.1
 
     @property
@@ -208,14 +209,15 @@ class Software:
 
 @dataclass
 class Pen:
-    """Posición del lápiz. x, y, z en unidades crudas (ver Description.scale)."""
+    """Pen position. x, y, z in raw units (see Description.scale)."""
+
     x: float
     y: float
     rx: float
     ry: float
     contact: bool
-    z: Optional[float] = None
-    z_paper: Optional[float] = None
+    z: float | None = None
+    z_paper: float | None = None
     source: int = 0x04
 
 
@@ -225,11 +227,20 @@ class Hardware:
 
     @property
     def name(self) -> str:
-        # Según el despachador de RepaperStudio (tabla de saltos en 0x1803ED8). En el SDK de
-        # 2015, para la Slate original, 4 y 5 eran la tarjeta SD.
-        return {2: "BUTTON1", 3: "BUTTON2", 4: "BUTTON1_LONG", 5: "BUTTON2_LONG", 6: "SDCARD", 7: "SDCARD",
-                0x0A: "BUTTON1_DOWN", 0x0B: "BUTTON2_DOWN", 0x0F: "BUTTON1_UP",
-                0x10: "BUTTON2_UP"}.get(self.event, f"?{self.event}")
+        # From the dispatcher of RepaperStudio (jump table at 0x1803ED8). In the 2015 SDK,
+        # for the original Slate, 4 and 5 were the SD card.
+        return {
+            2: "BUTTON1",
+            3: "BUTTON2",
+            4: "BUTTON1_LONG",
+            5: "BUTTON2_LONG",
+            6: "SDCARD",
+            7: "SDCARD",
+            0x0A: "BUTTON1_DOWN",
+            0x0B: "BUTTON2_DOWN",
+            0x0F: "BUTTON1_UP",
+            0x10: "BUTTON2_UP",
+        }.get(self.event, f"?{self.event}")
 
 
 @dataclass
@@ -288,13 +299,13 @@ def parse_block(b: Block):
 
 
 # --------------------------------------------------------------------------
-# Decodificador de flujo
+# Stream decoder
 # --------------------------------------------------------------------------
 class StreamDecoder:
-    """Acumula bytes y devuelve bloques completos.
+    """Accumulates bytes and returns whole blocks.
 
-    Igual que RepaperStudio: busca la firma, lee el tipo, consulta la tabla de
-    tamaños; si el tipo es desconocido, descarta y vuelve a buscar la firma.
+    Like RepaperStudio: it looks for the signature, reads the type and looks up its size. If the
+    type is unknown, it drops it and looks for the signature again.
     """
 
     def __init__(self, check_crc: bool = True, keep_bad_crc: bool = False):
@@ -308,7 +319,7 @@ class StreamDecoder:
         while True:
             i = self.buf.find(SIGNATURE)
             if i < 0:
-                # conserva los 2 últimos bytes por si la firma llega partida
+                # keep the last 2 bytes, in case the signature arrives split
                 keep = 2
                 self.stats["skipped_bytes"] += max(0, len(self.buf) - keep)
                 del self.buf[: max(0, len(self.buf) - keep)]
@@ -332,7 +343,7 @@ class StreamDecoder:
             ok = crc == crc16_ccitt(payload)
             if not ok and self.check_crc:
                 self.stats["bad_crc"] += 1
-                del self.buf[:3]  # resincroniza
+                del self.buf[:3]  # resynchronize
                 if not self.keep_bad_crc:
                     continue
                 yield Block(t, payload, False)
