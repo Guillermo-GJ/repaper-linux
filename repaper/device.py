@@ -1,22 +1,28 @@
-"""Gestión de la conexión con la tableta: hilo lector, petición de descripción, suscripción."""
+"""Connection with the tablet: reader thread, description request and subscription."""
+
 from __future__ import annotations
 
 import threading
 import time
-from typing import Callable, List, Optional
+from collections.abc import Callable
 
 from . import protocol as P
 from .transport import Transport, open_transport
 
 
 class Slate:
-    def __init__(self, transport: Optional[Transport] = None, path: Optional[str] = None,
-                 raw_log: Optional[str] = None, check_crc: bool = True):
+    def __init__(
+        self,
+        transport: Transport | None = None,
+        path: str | None = None,
+        raw_log: str | None = None,
+        check_crc: bool = True,
+    ):
         self.t = transport or open_transport(path)
         self.decoder = P.StreamDecoder(check_crc=check_crc)
-        self.description: Optional[P.Description] = None
-        self.status: Optional[P.Status] = None
-        self._listeners: List[Callable[[object, P.Block], None]] = []
+        self.description: P.Description | None = None
+        self.status: P.Status | None = None
+        self._listeners: list[Callable[[object, P.Block], None]] = []
         self._raw = open(raw_log, "ab") if raw_log else None
         self._stop = threading.Event()
         self._desc_evt = threading.Event()
@@ -40,8 +46,8 @@ class Slate:
         self.send(P.cmd_request(req))
 
     def subscribe(self, mask: int, fmt: str = "auto") -> str:
-        """fmt: 'old' (0x33/u16), 'new' (0x3D/u64) o 'auto' (según firmware; si no se
-        conoce, se mandan ambos)."""
+        """fmt: 'old' (0x33/u16), 'new' (0x3D/u64) or 'auto' (depends on the firmware; if it is
+        unknown, both are sent)."""
         if fmt == "auto":
             if self.description is not None:
                 fmt = "new" if P.firmware_uses_64bit_subscribe(self.description.firmware) else "old"
@@ -53,7 +59,7 @@ class Slate:
         return fmt
 
     def connect(self, mask: int = P.DEFAULT_MASK, fmt: str = "auto", wait: float = 1.5) -> None:
-        """Secuencia de arranque: pedir descripción, esperar, suscribirse, pedir estado."""
+        """Start-up sequence: ask for the description, wait, subscribe, ask for the status."""
         if not self._thread.is_alive():
             self.start()
         self.request(P.REQ_DESCRIPTION)
@@ -76,7 +82,7 @@ class Slate:
     def scale(self) -> float:
         return self.description.scale if self.description else 0.01
 
-    # ------------------------------------------------------------ hilo lector
+    # ------------------------------------------------------------ reader thread
     def _run(self) -> None:
         while not self._stop.is_set():
             try:
@@ -103,5 +109,5 @@ class Slate:
         for cb in list(self._listeners):
             try:
                 cb(ev, blk)
-            except Exception as e:  # no matar el hilo por un fallo de la UI
+            except Exception as e:  # a failure of the UI must not kill the thread
                 print("listener error:", e)

@@ -8,8 +8,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from repaper import protocol as P  # noqa: E402
 
-# Ruta a libISKN_APId.so del SDK oficial (repo github.com/ISKN/Pulse) para
-# contrastar nuestra implementación con la de ISKN. Opcional.
+# Path to libISKN_APId.so from the official SDK (repo github.com/ISKN/Pulse), to
+# compare our implementation with ISKN's. Optional.
 ISKN_LIB = os.environ.get("ISKN_LIB")
 
 
@@ -58,7 +58,7 @@ class TestDecoder(unittest.TestCase):
         i = 0
         while i < len(stream):
             n = rnd.randint(1, 63)
-            got += list(dec.feed(stream[i:i + n]))
+            got += list(dec.feed(stream[i : i + n]))
             i += n
         self.assertEqual(len(got), 200)
         pens = [P.parse_block(b) for b in got]
@@ -68,7 +68,8 @@ class TestDecoder(unittest.TestCase):
 
     def test_bad_crc_is_dropped_and_resyncs(self):
         good = P.encode_block(0x01, b"\x50\x01")
-        bad = bytearray(P.encode_block(0x01, b"\x10\x00")); bad[-1] ^= 0xFF
+        bad = bytearray(P.encode_block(0x01, b"\x10\x00"))
+        bad[-1] ^= 0xFF
         dec = P.StreamDecoder()
         got = list(dec.feed(bytes(bad) + good))
         self.assertEqual(len(got), 1)
@@ -76,7 +77,11 @@ class TestDecoder(unittest.TestCase):
         self.assertEqual(dec.stats["bad_crc"], 1)
 
     def test_description(self):
-        pay = struct.pack("<6H", 21600, 28000, 21000, 27000, 300, 500) + b"Mi Repaper".ljust(20, b"\0") + bytes([7, 1, 5, 2])
+        pay = (
+            struct.pack("<6H", 21600, 28000, 21000, 27000, 300, 500)
+            + b"Mi Repaper".ljust(20, b"\0")
+            + bytes([7, 1, 5, 2])
+        )
         d = P.parse_block(next(P.StreamDecoder().feed(P.encode_block(0x02, pay))))
         self.assertEqual(d.name, "Mi Repaper")
         self.assertEqual(d.firmware_str, "7.1.5.2")
@@ -89,25 +94,27 @@ class TestDecoder(unittest.TestCase):
         self.assertTrue(e.contact)
 
 
-class TestBotones(unittest.TestCase):
-    def test_atajos(self):
-        from repaper.uinput import codigos
-        self.assertEqual(codigos("Ctrl+Z"), [29, 44])
-        self.assertEqual(codigos("F9"), [67])
-        self.assertEqual(codigos("nada"), [])
+class TestButtons(unittest.TestCase):
+    def test_shortcuts(self):
+        from repaper.uinput import parse_shortcut
+
+        self.assertEqual(parse_shortcut("Ctrl+Z"), [29, 44])
+        self.assertEqual(parse_shortcut("F9"), [67])
+        self.assertEqual(parse_shortcut("none"), [])
         with self.assertRaises(ValueError):
-            codigos("ctrl+ñ")
+            parse_shortcut("ctrl+ñ")
 
-    def test_que_boton_es(self):
-        from repaper.tablet import boton
+    def test_which_button_it_is(self):
+        from repaper.tablet import button_of
+
         ev = [P.parse_block(P.Block(0x08, bytes([n]))) for n in range(8)]
-        self.assertEqual([boton(e) for e in ev], [None, None, 1, 2, 1, 2, None, None])
-        self.assertIsNone(boton(P.Status(50, False)))
+        self.assertEqual([button_of(e) for e in ev], [None, None, 1, 2, 1, 2, None, None])
+        self.assertIsNone(button_of(P.Status(50, False)))
 
 
-@unittest.skipUnless(ISKN_LIB and os.path.exists(ISKN_LIB), "define ISKN_LIB=/ruta/libISKN_APId.so")
+@unittest.skipUnless(ISKN_LIB and os.path.exists(ISKN_LIB), "set ISKN_LIB=/path/to/libISKN_APId.so")
 class TestAgainstOfficialSDK(unittest.TestCase):
-    """Compara con el código de ISKN (SDK oficial para Linux x64)."""
+    """Compares with ISKN's own code (official SDK for Linux x64)."""
 
     @classmethod
     def setUpClass(cls):
@@ -118,9 +125,15 @@ class TestAgainstOfficialSDK(unittest.TestCase):
         cls.lib._ZN12BlockManager17InitDataBlockSizeEv()
         cls.decode = cls.lib._ZN12BlockManager11DecodeBlockEPhiPPN8ISKN_API5EventERibbRb
         cls.decode.restype = ctypes.c_bool
-        cls.decode.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p),
-                               ctypes.POINTER(ctypes.c_int), ctypes.c_bool, ctypes.c_bool,
-                               ctypes.POINTER(ctypes.c_bool)]
+        cls.decode.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.c_bool,
+            ctypes.c_bool,
+            ctypes.POINTER(ctypes.c_bool),
+        ]
         cls.bsize = cls.lib._ZN12BlockManager9BlockSizeEN8ISKN_API9EventTypeE
         cls.bsize.argtypes = [ctypes.c_ubyte]
 
@@ -134,7 +147,7 @@ class TestAgainstOfficialSDK(unittest.TestCase):
         for t in range(1, 15):
             sdk = self.bsize(t)
             if sdk:
-                self.assertEqual(P.BLOCK_SIZES[t], sdk, f"tipo {t}")
+                self.assertEqual(P.BLOCK_SIZES[t], sdk, f"type {t}")
 
     def test_decode_matches_sdk(self):
         rnd = random.Random(3)
@@ -142,12 +155,21 @@ class TestAgainstOfficialSDK(unittest.TestCase):
             pay = bytes(rnd.randrange(256) for _ in range(P.BLOCK_SIZES[t]))
             frame = b"\x00\x11" + P.encode_block(t, pay) + b"\x00" * 8
             buf = ctypes.create_string_buffer(frame, len(frame))
-            ev = ctypes.c_void_p(); used = ctypes.c_int(); crc_err = ctypes.c_bool()
-            ok = self.decode(buf, len(frame), ctypes.byref(ev), ctypes.byref(used), True, True,
-                             ctypes.byref(crc_err))
-            self.assertTrue(ok, f"SDK rechaza el bloque tipo {t}")
+            ev = ctypes.c_void_p()
+            used = ctypes.c_int()
+            crc_err = ctypes.c_bool()
+            ok = self.decode(
+                buf,
+                len(frame),
+                ctypes.byref(ev),
+                ctypes.byref(used),
+                True,
+                True,
+                ctypes.byref(crc_err),
+            )
+            self.assertTrue(ok, f"the SDK rejects blocks of type {t}")
             self.assertFalse(crc_err.value)
-            # El Event* del SDK apunta al byte de tipo seguido de los datos
+            # The SDK's Event* points at the type byte, followed by the data
             raw = ctypes.string_at(ev.value, 1 + len(pay))
             self.assertEqual(raw, bytes([t]) + pay)
             self.assertEqual(used.value, 2 + 4 + len(pay) + 2)
@@ -155,11 +177,23 @@ class TestAgainstOfficialSDK(unittest.TestCase):
             self.assertEqual((ours[0].type, ours[0].payload), (t, pay))
 
     def test_sdk_detects_our_bad_crc(self):
-        frame = bytearray(P.encode_block(0x04, b"\x01" * 9)); frame[-2] ^= 1
+        frame = bytearray(P.encode_block(0x04, b"\x01" * 9))
+        frame[-2] ^= 1
         buf = ctypes.create_string_buffer(bytes(frame), len(frame))
-        ev = ctypes.c_void_p(); used = ctypes.c_int(); crc_err = ctypes.c_bool()
-        self.assertFalse(self.decode(buf, len(frame), ctypes.byref(ev), ctypes.byref(used), True, True,
-                                     ctypes.byref(crc_err)))
+        ev = ctypes.c_void_p()
+        used = ctypes.c_int()
+        crc_err = ctypes.c_bool()
+        self.assertFalse(
+            self.decode(
+                buf,
+                len(frame),
+                ctypes.byref(ev),
+                ctypes.byref(used),
+                True,
+                True,
+                ctypes.byref(crc_err),
+            )
+        )
         self.assertTrue(crc_err.value)
 
 
