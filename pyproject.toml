@@ -3,6 +3,8 @@ name = "repaper-linux"
 description = "Open client and graphics tablet driver for ISKN Repaper and Slate on Linux"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
 dynamic = ["version"]
 authors = [{ name = "Guillermo-GJ" }]
 
@@ -13,7 +15,7 @@ repaper = "repaper.__main__:main"
 Repository = "https://github.com/Guillermo-GJ/repaper-linux"
 
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
