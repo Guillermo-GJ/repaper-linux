@@ -1,6 +1,6 @@
-# Quita el suavizado que libinput aplica por defecto a las tabletas que no son Wacom
-# (se nota como retraso del puntero). Instalar en /etc/libinput/local-overrides.quirks
-# y cerrar y volver a abrir la sesión.
+# Turns off the smoothing that libinput applies by default to tablets that are not Wacom's
+# (it feels like a lag of the pointer). Install it as /etc/libinput/local-overrides.quirks and
+# log out and in again.
 [ISKN Repaper (repaper-linux)]
 MatchName=ISKN Repaper (repaper-linux)
 AttrTabletSmoothing=0
