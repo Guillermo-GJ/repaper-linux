@@ -153,6 +153,7 @@ class VirtualTablet:
         self.max_x, self.max_y = max_x, max_y
         self.in_range = False
         self.touching = False
+        self.left_at = None  # when the pen left, until its pointer is parked
 
     def _emit(self, etype: int, code: int, value: int) -> None:
         t = time.time()
@@ -167,6 +168,7 @@ class VirtualTablet:
         if not self.in_range:
             self._emit(EV_KEY, BTN_TOOL_PEN, 1)
             self.in_range = True
+            self.left_at = None
         self._emit(EV_ABS, ABS_X, x)
         self._emit(EV_ABS, ABS_Y, y)
         if distance is not None:
@@ -189,7 +191,20 @@ class VirtualTablet:
         if self.in_range:
             self._emit(EV_KEY, BTN_TOOL_PEN, 0)
             self.in_range = False
+            self.left_at = time.time()
             self._syn()
+
+    def park(self) -> None:
+        """Take the pointer out of sight, to the last pixel of the screen.
+
+        When the pen leaves, GNOME keeps drawing its pointer where it was. It takes several
+        positions because the system averages them.
+        """
+        for offset in (400, 0, 0, 0, 0, 0):
+            self.update(self.max_x - offset, self.max_y - offset, False)
+            time.sleep(0.01)
+        self.leave()
+        self.left_at = None
 
     def close(self) -> None:
         try:

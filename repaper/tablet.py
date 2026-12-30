@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import signal
 import threading
 import time
@@ -30,10 +31,12 @@ def make_mapper(d: P.Description, rotate: int):
     raise ValueError("rotate must be 0, 90, 180 or 270")
 
 
-MARGIN_MM = 5  # how far out of the active area the pen can go before it is released
+MARGIN_MM = 1  # how far out of the active area the pen can go before it is released…
+WRITING_MARGIN_MM = 10  # …and while it is writing
 STILL_MM = 1  # less than this is noise, not a movement
 STILL_SECONDS = 3
 SILENCE_SECONDS = 0.3
+PARK_SECONDS = 1
 
 
 class PenTracker:
@@ -46,7 +49,7 @@ class PenTracker:
     def __init__(self, mapper, unit_per_mm: int, hover_mm: float):
         self.max_x, self.max_y, self.map = mapper
         self.hover = hover_mm * unit_per_mm
-        self.margin = MARGIN_MM * unit_per_mm
+        self.unit_per_mm = unit_per_mm
         self.still = STILL_MM * unit_per_mm
         self.last_position = None  # where it last moved to…
         self.last_movement = 0.0  # …and when
@@ -56,10 +59,8 @@ class PenTracker:
         """Position of the pen on the virtual tablet, or None if it is not in use."""
         self.last_event = now
         x, y = self.map(ev.x, ev.y)
-        outside = not (
-            -self.margin <= x <= self.max_x + self.margin
-            and -self.margin <= y <= self.max_y + self.margin
-        )
+        margin = (WRITING_MARGIN_MM if ev.contact else MARGIN_MM) * self.unit_per_mm
+        outside = not (-margin <= x <= self.max_x + margin and -margin <= y <= self.max_y + margin)
         # Depending on the model, the height is positive or negative.
         too_high = not ev.contact and ev.z is not None and abs(ev.z) > self.hover
         moved = (
@@ -109,6 +110,23 @@ def open_keyboard(keys: set[int]) -> VirtualKeyboard | None:
         return None
 
 
+class Log:
+    """Writes what the pen does and what is made of it, one JSON per line, to study it later."""
+
+    def __init__(self, path: str | None):
+        self._file = open(path, "a", encoding="utf-8") if path else None
+        self._start = time.monotonic()
+
+    def write(self, **values) -> None:
+        if self._file:
+            values = {"t": round(time.monotonic() - self._start, 4), **values}
+            self._file.write(json.dumps(values) + "\n")
+
+    def close(self) -> None:
+        if self._file:
+            self._file.close()
+
+
 def run(args) -> int:
     slate = Slate(path=args.dev, raw_log=args.raw, check_crc=not args.no_crc)
     slate.connect(mask=args.mask, fmt=args.fmt)
@@ -128,6 +146,8 @@ def run(args) -> int:
     mapper = max_x, max_y, _ = make_mapper(d, args.rotate)
     unit_per_mm = round(1 / d.scale)
     tracker = PenTracker(mapper, unit_per_mm, args.hover_mm)
+    log = Log(args.log)
+    log.write(description=vars(d) | {"firmware": d.firmware_str}, rotate=args.rotate)
     vt = VirtualTablet(max_x, max_y, unit_per_mm, max_distance=int(tracker.hover))
     shortcuts = {1: args.button1, 2: args.button2}
     keyboard = open_keyboard({key for keys in shortcuts.values() for key in keys})
@@ -140,6 +160,8 @@ def run(args) -> int:
             print("ERROR:", ev)
             stop.set()
             return
+        if not isinstance(ev, P.Pen):
+            log.write(event=repr(ev))
         button = buttons.pressed(ev)
         if button and keyboard and shortcuts[button]:
             keyboard.press(shortcuts[button])
@@ -157,6 +179,8 @@ def run(args) -> int:
             return
         with lock:
             position = tracker.update(ev, time.time())
+            used = position is not None
+            log.write(x=ev.x, y=ev.y, z=ev.z, contact=ev.contact, source=ev.source, used=used)
             if position is None:
                 return vt.leave()
             distance = None if ev.z is None else abs(ev.z)
@@ -175,7 +199,11 @@ def run(args) -> int:
             with lock:
                 # If the pen stops being received, release it so that no click gets stuck.
                 if vt.in_range and tracker.is_silent(time.time()):
+                    log.write(silent=True)
                     vt.leave()
+                if vt.left_at and time.time() - vt.left_at > PARK_SECONDS:
+                    log.write(parked=True)
+                    vt.park()
     except KeyboardInterrupt:
         pass
     finally:
@@ -184,4 +212,5 @@ def run(args) -> int:
             if keyboard:
                 keyboard.close()
         slate.close()
+        log.close()
     return 0

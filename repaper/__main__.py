@@ -163,6 +163,7 @@ def main(argv=None) -> int:
         default=40.0,
         help="maximum height (mm) at which the pen still moves the pointer",
     )
+    t.add_argument("--log", metavar="FILE", help="write what the pen does, to study it")
     from .uinput import parse_shortcut
 
     def shortcut(s: str) -> list[int]:
