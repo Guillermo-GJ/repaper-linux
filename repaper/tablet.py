@@ -30,9 +30,72 @@ def make_mapper(d: P.Description, rotate: int):
     raise ValueError("rotate must be 0, 90, 180 or 270")
 
 
-def button_of(ev) -> int | None:
-    """Button (1 or 2) of a hardware event; short and long presses do the same."""
-    return {2: 1, 4: 1, 3: 2, 5: 2}.get(ev.event) if isinstance(ev, P.Hardware) else None
+MARGIN_MM = 5  # how far out of the active area the pen can go before it is released
+STILL_MM = 1  # less than this is noise, not a movement
+STILL_SECONDS = 3
+SILENCE_SECONDS = 0.3
+
+
+class PenTracker:
+    """Tells when the pen is in use.
+
+    The tablet keeps sending positions while it senses the pen, even if it was left beside it.
+    Without this, the system would show a second pointer stuck in a corner.
+    """
+
+    def __init__(self, mapper, unit_per_mm: int, hover_mm: float):
+        self.max_x, self.max_y, self.map = mapper
+        self.hover = hover_mm * unit_per_mm
+        self.margin = MARGIN_MM * unit_per_mm
+        self.still = STILL_MM * unit_per_mm
+        self.last_position = None  # where it last moved to…
+        self.last_movement = 0.0  # …and when
+        self.last_event = 0.0
+
+    def update(self, ev: P.Pen, now: float) -> tuple[float, float] | None:
+        """Position of the pen on the virtual tablet, or None if it is not in use."""
+        self.last_event = now
+        x, y = self.map(ev.x, ev.y)
+        outside = not (
+            -self.margin <= x <= self.max_x + self.margin
+            and -self.margin <= y <= self.max_y + self.margin
+        )
+        # Depending on the model, the height is positive or negative.
+        too_high = not ev.contact and ev.z is not None and abs(ev.z) > self.hover
+        moved = (
+            self.last_position is None
+            or max(abs(x - self.last_position[0]), abs(y - self.last_position[1])) > self.still
+        )
+        if moved or ev.contact:
+            self.last_position, self.last_movement = (x, y), now
+        abandoned = now - self.last_movement > STILL_SECONDS
+        return None if outside or too_high or abandoned else (x, y)
+
+    def is_silent(self, now: float) -> bool:
+        return now - self.last_event > SILENCE_SECONDS
+
+
+class ButtonReader:
+    """Tells which button was pressed.
+
+    There are events for complete presses, short or long, and others for a button going down. If
+    the tablet sends both, only the second ones count, so that a press is not repeated.
+    """
+
+    PRESSES = {2: 1, 4: 1, 3: 2, 5: 2}
+    DOWN = {0x0A: 1, 0x0B: 2}
+
+    def __init__(self):
+        self.has_down = False
+
+    def pressed(self, ev) -> int | None:
+        """Button (1 or 2) that was pressed, or None if the event is something else."""
+        if not isinstance(ev, P.Hardware):
+            return None
+        if ev.event in self.DOWN:
+            self.has_down = True
+            return self.DOWN[ev.event]
+        return None if self.has_down else self.PRESSES.get(ev.event)
 
 
 def open_keyboard(keys: set[int]) -> VirtualKeyboard | None:
@@ -62,12 +125,13 @@ def run(args) -> int:
         print("The tablet did not send its description; the active area is unknown.")
         slate.close()
         return 1
-    max_x, max_y, mapxy = make_mapper(d, args.rotate)
+    mapper = max_x, max_y, _ = make_mapper(d, args.rotate)
     unit_per_mm = round(1 / d.scale)
-    hover_raw = int(args.hover_mm * unit_per_mm)
-    vt = VirtualTablet(max_x, max_y, unit_per_mm, max_distance=hover_raw)
+    tracker = PenTracker(mapper, unit_per_mm, args.hover_mm)
+    vt = VirtualTablet(max_x, max_y, unit_per_mm, max_distance=int(tracker.hover))
     shortcuts = {1: args.button1, 2: args.button2}
     keyboard = open_keyboard({key for keys in shortcuts.values() for key in keys})
+    buttons = ButtonReader()
     lock = threading.Lock()
     has_3d = [False]
 
@@ -76,9 +140,13 @@ def run(args) -> int:
             print("ERROR:", ev)
             stop.set()
             return
-        button = button_of(ev)
+        button = buttons.pressed(ev)
         if button and keyboard and shortcuts[button]:
             keyboard.press(shortcuts[button])
+            return
+        if isinstance(ev, P.Software) and ev.kind == 2:  # the pen left the field
+            with lock:
+                vt.leave()
             return
         if not isinstance(ev, P.Pen) or ev.source == 0x11:
             return
@@ -88,11 +156,11 @@ def run(args) -> int:
         elif has_3d[0]:
             return
         with lock:
-            if ev.z is not None and not ev.contact and ev.z > hover_raw:
-                vt.leave()
-                return
-            X, Y = mapxy(ev.x, ev.y)
-            vt.update(X, Y, ev.contact, distance=ev.z)
+            position = tracker.update(ev, time.time())
+            if position is None:
+                return vt.leave()
+            distance = None if ev.z is None else abs(ev.z)
+            vt.update(*position, ev.contact, distance=distance)
 
     stop = threading.Event()
     slate.on_event(on_event)
@@ -106,7 +174,7 @@ def run(args) -> int:
             time.sleep(0.5)
             with lock:
                 # If the pen stops being received, release it so that no click gets stuck.
-                if vt.in_range and time.time() - slate.last_rx > 0.3:
+                if vt.in_range and tracker.is_silent(time.time()):
                     vt.leave()
     except KeyboardInterrupt:
         pass

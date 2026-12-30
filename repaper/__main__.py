@@ -160,7 +160,7 @@ def main(argv=None) -> int:
     t.add_argument(
         "--hover-mm",
         type=float,
-        default=20.0,
+        default=40.0,
         help="maximum height (mm) at which the pen still moves the pointer",
     )
     from .uinput import parse_shortcut
