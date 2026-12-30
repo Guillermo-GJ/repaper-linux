@@ -30,13 +30,6 @@ sudo cp udev/70-repaper.rules /etc/udev/rules.d/ && sudo udevadm control --reloa
 
 Then unplug the tablet and plug it in again.
 
-Optional: libinput smooths tablets that are not Wacom's, which feels like a lag of the pointer. This
-turns it off, after logging out and in again:
-
-```bash
-sudo mkdir -p /etc/libinput && sudo cp libinput/local-overrides.quirks /etc/libinput/
-```
-
 The drawing app also needs Tkinter:
 
 ```bash
@@ -63,6 +56,22 @@ be changed, and `none` turns one off:
 
 ```bash
 python3 -m repaper tablet --rotate 270 --button1 ctrl+z --button2 ctrl+shift+z
+```
+
+The system sees the pen as a mouse that points at exact positions, so there is a single pointer and it
+works the same everywhere. With `--pointer tablet` it sees a graphics tablet, whose pointer is another
+one. In that case, libinput smooths the movement and it feels like a lag; this turns it off, after
+logging out and in again:
+
+```bash
+sudo mkdir -p /etc/libinput && sudo cp libinput/local-overrides.quirks /etc/libinput/
+```
+
+With several screens, `--screen` tells which part of the desktop to use, as fractions: left, top, width
+and height. For the one on the right, if both are the same size:
+
+```bash
+python3 -m repaper tablet --rotate 270 --screen 0.5,0,0.5,1
 ```
 
 Open the drawing app, or try it without a tablet:

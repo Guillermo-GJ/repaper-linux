@@ -1,7 +1,14 @@
 import unittest
 
 from repaper import protocol as P
-from repaper.tablet import ButtonReader, PenTracker, make_mapper
+from repaper import uinput as U
+from repaper.tablet import (
+    ButtonReader,
+    PenTracker,
+    make_mapper,
+    make_screen_mapper,
+    parse_screen,
+)
 
 UNIT = 100  # raw units per mm
 
@@ -61,6 +68,47 @@ class ButtonReaderTest(unittest.TestCase):
 
     def test_a_press_with_every_event_counts_once(self):
         self.assertEqual(self.read(0x0A, 0x0F, 2, 0x0B, 5, 0x10), [1, None, None, 2, None, None])
+
+
+class ScreenTest(unittest.TestCase):
+    def test_uses_a_part_of_the_desktop(self):
+        right = make_screen_mapper(parse_screen("0.5,0,0.5,1"), 1000, 800)
+        self.assertEqual(right(0, 0), (500, 0))
+        self.assertEqual(right(1000, 800), (1000, 800))
+        self.assertEqual(right(-50, 900), (500, 800))  # it does not get into the other screen
+        whole = make_screen_mapper(parse_screen("0,0,1,1"), 1000, 800)
+        self.assertEqual(whole(123, 456), (123, 456))
+
+    def test_rejects_what_does_not_fit(self):
+        for text in ("0.5,0,0.6,1", "0,0,0,1", "1,2", "a,b,c,d", "-0.1,0,1,1"):
+            with self.assertRaises(ValueError):
+                parse_screen(text)
+
+
+class FakeMouse(U.VirtualMouse):
+    """Collects the events instead of creating a device."""
+
+    def __init__(self):
+        self.max_x, self.max_y, self.in_range, self.touching = 1000, 800, False, False
+        self.events = []
+
+    def _emit(self, *event):
+        self.events.append(event)
+
+
+class VirtualMouseTest(unittest.TestCase):
+    def test_arrives_before_pressing_and_releases_when_leaving(self):
+        mouse = FakeMouse()
+        mouse.update(10, 20, True)
+        syn = (U.EV_SYN, U.SYN_REPORT, 0)
+        position = [(U.EV_ABS, U.ABS_X, 10), (U.EV_ABS, U.ABS_Y, 20)]
+        self.assertEqual(mouse.events, [*position, syn, (U.EV_KEY, U.BTN_LEFT, 1), syn])
+        mouse.events.clear()
+        mouse.leave()
+        self.assertEqual(mouse.events, [(U.EV_KEY, U.BTN_LEFT, 0), syn])
+        mouse.events.clear()
+        mouse.leave()
+        self.assertEqual(mouse.events, [])
 
 
 if __name__ == "__main__":

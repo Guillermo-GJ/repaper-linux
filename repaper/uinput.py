@@ -1,7 +1,12 @@
-"""Virtual tablet and keyboard on /dev/uinput (standard library only).
+"""Virtual mouse, tablet and keyboard on /dev/uinput (standard library only).
 
-The system (libinput: GNOME, KDE, X11 and Wayland) sees a normal graphics tablet: the tip moves
-the pointer, touching clicks, and it can be configured in the drawing tablet settings.
+The pen can be seen by the system (libinput: GNOME, KDE, X11 and Wayland) in two ways:
+
+* VirtualMouse, a mouse that points at exact positions, like the one of virtual machines. There is
+  a single pointer, the usual one, and it works the same in every program.
+* VirtualTablet, a graphics tablet. It could have pressure and it appears in the settings, but
+  Wayland gives it a pointer of its own: GNOME 50 leaves it on the corner of the screen when the pen
+  is away, and Qt does not change its shape unless the mouse is also over the window.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ import time
 EV_SYN, EV_KEY, EV_ABS = 0x00, 0x01, 0x03
 SYN_REPORT = 0
 ABS_X, ABS_Y, ABS_PRESSURE, ABS_DISTANCE = 0x00, 0x01, 0x18, 0x19
+BTN_LEFT, BTN_RIGHT, BTN_MIDDLE = 0x110, 0x111, 0x112
 BTN_TOOL_PEN, BTN_TOUCH, BTN_STYLUS, BTN_STYLUS2 = 0x140, 0x14A, 0x14B, 0x14C
 INPUT_PROP_POINTER = 0x00
 BUS_USB = 0x03
@@ -104,18 +110,17 @@ class VirtualKeyboard:
             os.close(self.fd)
 
 
-class VirtualTablet:
-    """Pen tablet. x/y in raw units (0..max_x, 0..max_y); resolution = units/mm."""
+class PointingDevice:
+    """Device with absolute positions: x/y in raw units (0..max_x, 0..max_y)."""
 
     def __init__(
         self,
+        name: str,
+        product: int,
+        keys: tuple[int, ...],
+        axes: list[tuple[int, int, int]],  # code, maximum and units/mm
         max_x: int,
         max_y: int,
-        resolution: int,
-        max_distance: int = 0,
-        name: str = "ISKN Repaper (repaper-linux)",
-        vid: int = 0x2C87,
-        pid: int = 0x0001,
     ):
         try:
             self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
@@ -131,29 +136,22 @@ class VirtualTablet:
         ioc(UI_SET_PROPBIT, INPUT_PROP_POINTER)
         ioc(UI_SET_EVBIT, EV_KEY)
         ioc(UI_SET_EVBIT, EV_ABS)
-        for k in (BTN_TOOL_PEN, BTN_TOUCH, BTN_STYLUS, BTN_STYLUS2):
-            ioc(UI_SET_KEYBIT, k)
-        axes = [
-            (ABS_X, 0, max_x, resolution),
-            (ABS_Y, 0, max_y, resolution),
-            (ABS_PRESSURE, 0, PRESSURE_MAX, 0),
-        ]
-        if max_distance:
-            axes.append((ABS_DISTANCE, 0, max_distance, 0))
-        for code, lo, hi, res in axes:
+        for key in keys:
+            ioc(UI_SET_KEYBIT, key)
+        for code, maximum, resolution in axes:
             ioc(UI_SET_ABSBIT, code)
             # struct uinput_abs_setup
             #   { __u16 code; struct input_absinfo {value,min,max,fuzz,flat,res} }
-            fcntl.ioctl(self.fd, UI_ABS_SETUP, struct.pack("<H2x6i", code, 0, lo, hi, 0, 0, res))
+            info = struct.pack("<H2x6i", code, 0, 0, maximum, 0, 0, resolution)
+            fcntl.ioctl(self.fd, UI_ABS_SETUP, info)
         # struct uinput_setup
         #   { struct input_id {bustype,vendor,product,version}; char name[80]; __u32 ff }
-        setup = struct.pack("<4H80sI", BUS_USB, vid, pid, 1, name.encode()[:79], 0)
+        setup = struct.pack("<4H80sI", BUS_USB, 0x2C87, product, 1, name.encode()[:79], 0)
         fcntl.ioctl(self.fd, UI_DEV_SETUP, setup)
         fcntl.ioctl(self.fd, UI_DEV_CREATE)
         self.max_x, self.max_y = max_x, max_y
         self.in_range = False
         self.touching = False
-        self.left_at = None  # when the pen left, until its pointer is parked
 
     def _emit(self, etype: int, code: int, value: int) -> None:
         t = time.time()
@@ -162,25 +160,80 @@ class VirtualTablet:
     def _syn(self) -> None:
         self._emit(EV_SYN, SYN_REPORT, 0)
 
-    def update(self, x: int, y: int, touching: bool, distance: int | None = None) -> None:
-        x = max(0, min(self.max_x, int(x)))
-        y = max(0, min(self.max_y, int(y)))
+    def _move(self, x: float, y: float) -> None:
+        self._emit(EV_ABS, ABS_X, max(0, min(self.max_x, int(x))))
+        self._emit(EV_ABS, ABS_Y, max(0, min(self.max_y, int(y))))
+
+    def update(self, x: float, y: float, touching: bool, distance: int | None = None) -> None:
+        """The pen is at a position, touching the paper or at a distance from it."""
+        raise NotImplementedError
+
+    def leave(self) -> None:
+        """The pen is not in use."""
+        raise NotImplementedError
+
+    def close(self) -> None:
+        try:
+            self.leave()
+            fcntl.ioctl(self.fd, UI_DEV_DESTROY)
+        finally:
+            os.close(self.fd)
+
+
+class VirtualMouse(PointingDevice):
+    def __init__(self, max_x: int, max_y: int, resolution: int, max_distance: int = 0):
+        super().__init__(
+            "ISKN Repaper (pen)",
+            0x0003,
+            (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE),
+            [(ABS_X, max_x, resolution), (ABS_Y, max_y, resolution)],
+            max_x,
+            max_y,
+        )
+
+    def update(self, x: float, y: float, touching: bool, distance: int | None = None) -> None:
+        self.in_range = True
+        self._move(x, y)
+        self._syn()
+        if touching != self.touching:  # once it is there
+            self._emit(EV_KEY, BTN_LEFT, int(touching))
+            self._syn()
+            self.touching = touching
+
+    def leave(self) -> None:
+        if self.touching:
+            self._emit(EV_KEY, BTN_LEFT, 0)
+            self._syn()
+        self.in_range = self.touching = False
+
+
+class VirtualTablet(PointingDevice):
+    def __init__(self, max_x: int, max_y: int, resolution: int, max_distance: int = 0):
+        super().__init__(
+            "ISKN Repaper (repaper-linux)",  # libinput/local-overrides.quirks uses this name
+            0x0001,
+            (BTN_TOOL_PEN, BTN_TOUCH, BTN_STYLUS, BTN_STYLUS2),
+            [
+                (ABS_X, max_x, resolution),
+                (ABS_Y, max_y, resolution),
+                (ABS_PRESSURE, PRESSURE_MAX, 0),
+                *([(ABS_DISTANCE, max_distance, 0)] if max_distance else []),
+            ],
+            max_x,
+            max_y,
+        )
+
+    def update(self, x: float, y: float, touching: bool, distance: int | None = None) -> None:
         if not self.in_range:
             self._emit(EV_KEY, BTN_TOOL_PEN, 1)
             self.in_range = True
-            self.left_at = None
-        self._emit(EV_ABS, ABS_X, x)
-        self._emit(EV_ABS, ABS_Y, y)
+        self._move(x, y)
         if distance is not None:
             self._emit(EV_ABS, ABS_DISTANCE, 0 if touching else max(0, int(distance)))
         if touching != self.touching:
             self._emit(EV_ABS, ABS_PRESSURE, PRESSURE_MAX // 2 if touching else 0)
             self._emit(EV_KEY, BTN_TOUCH, int(touching))
             self.touching = touching
-        self._syn()
-
-    def button(self, which: int, pressed: bool) -> None:
-        self._emit(EV_KEY, BTN_STYLUS if which == 1 else BTN_STYLUS2, int(pressed))
         self._syn()
 
     def leave(self) -> None:
@@ -191,24 +244,4 @@ class VirtualTablet:
         if self.in_range:
             self._emit(EV_KEY, BTN_TOOL_PEN, 0)
             self.in_range = False
-            self.left_at = time.time()
             self._syn()
-
-    def park(self) -> None:
-        """Take the pointer out of sight, to the last pixel of the screen.
-
-        When the pen leaves, GNOME keeps drawing its pointer where it was. It takes several
-        positions because the system averages them.
-        """
-        for offset in (400, 0, 0, 0, 0, 0):
-            self.update(self.max_x - offset, self.max_y - offset, False)
-            time.sleep(0.01)
-        self.leave()
-        self.left_at = None
-
-    def close(self) -> None:
-        try:
-            self.leave()
-            fcntl.ioctl(self.fd, UI_DEV_DESTROY)
-        finally:
-            os.close(self.fd)
