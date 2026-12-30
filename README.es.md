@@ -31,13 +31,6 @@ sudo cp udev/70-repaper.rules /etc/udev/rules.d/ && sudo udevadm control --reloa
 
 Después, desconecta y vuelve a conectar la tableta.
 
-Opcional: libinput suaviza las tabletas que no son Wacom y se nota como retraso del puntero. Esto lo
-quita, después de cerrar y volver a abrir la sesión:
-
-```bash
-sudo mkdir -p /etc/libinput && sudo cp libinput/local-overrides.quirks /etc/libinput/
-```
-
 La app de dibujo necesita además Tkinter:
 
 ```bash
@@ -64,6 +57,22 @@ cambiar, y `none` desactiva uno:
 
 ```bash
 python3 -m repaper tablet --rotate 270 --button1 ctrl+z --button2 ctrl+shift+z
+```
+
+El sistema ve el lápiz como un ratón que apunta a posiciones exactas, así que hay un solo puntero y
+funciona igual en todas partes. Con `--pointer tablet` ve una tableta gráfica, que tiene su propio
+puntero. En ese caso libinput suaviza el movimiento y se nota como retraso; esto lo quita, después de
+cerrar y volver a abrir la sesión:
+
+```bash
+sudo mkdir -p /etc/libinput && sudo cp libinput/local-overrides.quirks /etc/libinput/
+```
+
+Con varias pantallas, `--screen` indica qué parte del escritorio usar, en fracciones: izquierda, arriba,
+ancho y alto. Para la de la derecha, si las dos son iguales:
+
+```bash
+python3 -m repaper tablet --rotate 270 --screen 0.5,0,0.5,1
 ```
 
 Abre la app de dibujo, o pruébala sin tableta:

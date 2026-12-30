@@ -8,12 +8,13 @@ follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `tablet --log FILE` writes what the pen does, to study it.
+- `tablet --screen` uses only a part of the desktop, like one of several screens.
 
 ### Fixed
 
-- In graphics tablet mode, a pen left beside the tablet, too high or still on it kept a second pointer
-  on the screen. Now it is released until it moves over the tablet again, and the pointer that GNOME
-  leaves behind is taken out of sight.
+- In graphics tablet mode, a second pointer stayed on the screen or on top of the usual one. Now the
+  pen moves the usual pointer (`--pointer tablet` brings the previous behavior back).
+- A pen left beside the tablet, too high or still on it is not in use until it moves again.
 
 ### Changed
 

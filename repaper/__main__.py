@@ -163,6 +163,21 @@ def main(argv=None) -> int:
         default=40.0,
         help="maximum height (mm) at which the pen still moves the pointer",
     )
+    from .tablet import parse_screen
+
+    t.add_argument(
+        "--pointer",
+        choices=["mouse", "tablet"],
+        default="mouse",
+        help="what the system sees: a mouse (default) or a graphics tablet with its own pointer",
+    )
+    t.add_argument(
+        "--screen",
+        type=parse_screen,
+        default="0,0,1,1",
+        metavar="LEFT,TOP,WIDTH,HEIGHT",
+        help="part of the desktop to use, as fractions, if there are several screens",
+    )
     t.add_argument("--log", metavar="FILE", help="write what the pen does, to study it")
     from .uinput import parse_shortcut
 

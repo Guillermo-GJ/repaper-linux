@@ -1,4 +1,4 @@
-"""Graphics tablet mode: turns the pen into a system input device (uinput)."""
+"""Graphics tablet mode: the pen moves the pointer of the system (uinput)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import time
 
 from . import protocol as P
 from .device import Slate
-from .uinput import VirtualKeyboard, VirtualTablet
+from .uinput import VirtualKeyboard, VirtualMouse, VirtualTablet
 
 
 def make_mapper(d: P.Description, rotate: int):
@@ -31,12 +31,31 @@ def make_mapper(d: P.Description, rotate: int):
     raise ValueError("rotate must be 0, 90, 180 or 270")
 
 
+def parse_screen(text: str) -> tuple[float, float, float, float]:
+    """'0.5,0,0.5,1' -> the right half of the desktop."""
+    left, top, width, height = map(float, text.split(","))
+    fits = left >= 0 and top >= 0 and left + width <= 1.001 and top + height <= 1.001
+    if not fits or width <= 0 or height <= 0:
+        raise ValueError("four fractions of the desktop: left,top,width,height")
+    return left, top, width, height
+
+
+def make_screen_mapper(screen: tuple[float, float, float, float], max_x: int, max_y: int):
+    """Return f(x, y) that puts the tablet on a part of the desktop, like one of its screens."""
+    left, top, width, height = screen
+
+    def on_screen(x: float, y: float) -> tuple[float, float]:
+        x, y = max(0, min(max_x, x)), max(0, min(max_y, y))
+        return left * max_x + x * width, top * max_y + y * height
+
+    return on_screen
+
+
 MARGIN_MM = 1  # how far out of the active area the pen can go before it is released…
 WRITING_MARGIN_MM = 10  # …and while it is writing
 STILL_MM = 1  # less than this is noise, not a movement
 STILL_SECONDS = 3
 SILENCE_SECONDS = 0.3
-PARK_SECONDS = 1
 
 
 class PenTracker:
@@ -148,7 +167,9 @@ def run(args) -> int:
     tracker = PenTracker(mapper, unit_per_mm, args.hover_mm)
     log = Log(args.log)
     log.write(description=vars(d) | {"firmware": d.firmware_str}, rotate=args.rotate)
-    vt = VirtualTablet(max_x, max_y, unit_per_mm, max_distance=int(tracker.hover))
+    device = {"mouse": VirtualMouse, "tablet": VirtualTablet}[args.pointer]
+    vt = device(max_x, max_y, unit_per_mm, max_distance=int(tracker.hover))
+    on_screen = make_screen_mapper(args.screen, max_x, max_y)
     shortcuts = {1: args.button1, 2: args.button2}
     keyboard = open_keyboard({key for keys in shortcuts.values() for key in keys})
     buttons = ButtonReader()
@@ -184,7 +205,7 @@ def run(args) -> int:
             if position is None:
                 return vt.leave()
             distance = None if ev.z is None else abs(ev.z)
-            vt.update(*position, ev.contact, distance=distance)
+            vt.update(*on_screen(*position), ev.contact, distance=distance)
 
     stop = threading.Event()
     slate.on_event(on_event)
@@ -201,9 +222,6 @@ def run(args) -> int:
                 if vt.in_range and tracker.is_silent(time.time()):
                     log.write(silent=True)
                     vt.leave()
-                if vt.left_at and time.time() - vt.left_at > PARK_SECONDS:
-                    log.write(parked=True)
-                    vt.park()
     except KeyboardInterrupt:
         pass
     finally:
