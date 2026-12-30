@@ -90,8 +90,8 @@ bits de la máscara (`--mask 0xffff`) o un dispositivo concreto (`--dev /dev/hid
 
 ## Estado
 
-El lápiz, la batería y el modo tableta gráfica están probados con una Slate29 (firmware 4.0.25). Los
-botones están hechos, pero **aún no se han probado con la tableta**. Faltan la presión del lápiz, los
+El lápiz, la batería, los botones y el modo tableta gráfica están probados con una Slate29 (firmware
+4.0.25). Faltan la presión del lápiz, los
 dibujos guardados en la tableta y Bluetooth LE.
 
 El [README en inglés](README.md) explica cómo colaborar, y los cambios están en el

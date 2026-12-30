@@ -94,7 +94,7 @@ mask (`--mask 0xffff`) or a specific device (`--dev /dev/hidrawN`).
 | Block protocol, checked against the official SDK and RepaperStudio | Done |
 | Pen, description and battery over USB | Done, tested with a Slate29 (firmware 4.0.25) |
 | Graphics tablet mode | Done, tested with the same tablet |
-| Buttons as keyboard shortcuts | Done, **not tested with a tablet yet** |
+| Buttons as keyboard shortcuts | Done, tested with the same tablet |
 | Pen pressure | Pending |
 | Drawings stored in the tablet | Pending |
 | Bluetooth LE | Pending |
