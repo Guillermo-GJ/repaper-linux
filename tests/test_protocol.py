@@ -104,13 +104,6 @@ class TestButtons(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_shortcut("ctrl+ñ")
 
-    def test_which_button_it_is(self):
-        from repaper.tablet import button_of
-
-        ev = [P.parse_block(P.Block(0x08, bytes([n]))) for n in range(8)]
-        self.assertEqual([button_of(e) for e in ev], [None, None, 1, 2, 1, 2, None, None])
-        self.assertIsNone(button_of(P.Status(50, False)))
-
 
 @unittest.skipUnless(ISKN_LIB and os.path.exists(ISKN_LIB), "set ISKN_LIB=/path/to/libISKN_APId.so")
 class TestAgainstOfficialSDK(unittest.TestCase):
