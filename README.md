@@ -30,13 +30,6 @@ sudo cp udev/70-repaper.rules /etc/udev/rules.d/ && sudo udevadm control --reloa
 
 Then unplug the tablet and plug it in again.
 
-Optional: libinput smooths tablets that are not Wacom's, which feels like a lag of the pointer. This
-turns it off, after logging out and in again:
-
-```bash
-sudo mkdir -p /etc/libinput && sudo cp libinput/local-overrides.quirks /etc/libinput/
-```
-
 The drawing app also needs Tkinter:
 
 ```bash
@@ -63,6 +56,22 @@ be changed, and `none` turns one off:
 
 ```bash
 python3 -m repaper tablet --rotate 270 --button1 ctrl+z --button2 ctrl+shift+z
+```
+
+The system sees the pen as a mouse that points at exact positions, so there is a single pointer and it
+works the same everywhere. With `--pointer tablet` it sees a graphics tablet, whose pointer is another
+one. In that case, libinput smooths the movement and it feels like a lag; this turns it off, after
+logging out and in again:
+
+```bash
+sudo mkdir -p /etc/libinput && sudo cp libinput/local-overrides.quirks /etc/libinput/
+```
+
+With several screens, `--screen` tells which part of the desktop to use, as fractions: left, top, width
+and height. For the one on the right, if both are the same size:
+
+```bash
+python3 -m repaper tablet --rotate 270 --screen 0.5,0,0.5,1
 ```
 
 Open the drawing app, or try it without a tablet:
@@ -94,7 +103,7 @@ mask (`--mask 0xffff`) or a specific device (`--dev /dev/hidrawN`).
 | Block protocol, checked against the official SDK and RepaperStudio | Done |
 | Pen, description and battery over USB | Done, tested with a Slate29 (firmware 4.0.25) |
 | Graphics tablet mode | Done, tested with the same tablet |
-| Buttons as keyboard shortcuts | Done, **not tested with a tablet yet** |
+| Buttons as keyboard shortcuts | Done, tested with the same tablet |
 | Pen pressure | Pending |
 | Drawings stored in the tablet | Pending |
 | Bluetooth LE | Pending |
@@ -108,10 +117,8 @@ python3 -m unittest
 Some optional tests compare this implementation with ISKN's own library, `libISKN_APId.so` from the
 public repository ISKN/Pulse. They run when `ISKN_LIB=/path/to/libISKN_APId.so` is set.
 
-The code is checked and formatted with [Ruff](https://docs.astral.sh/ruff/). The project follows
-[Git flow](https://nvie.com/posts/a-successful-git-branching-model/): work happens in `feature/…` and
-`fix/…` branches that are merged into `develop`, and each release is merged into `main` and tagged.
-Changes are listed in the [changelog](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the conventions and the branches, the
+[changelog](CHANGELOG.md) for what changed in each version.
 
 ## License
 

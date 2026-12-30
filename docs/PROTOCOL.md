@@ -1,8 +1,8 @@
 # ISKN Repaper / Slate protocol: reverse engineering notes
 
 Status: rebuilt by **static analysis** of two binaries, and then **confirmed with a real tablet**
-(Slate29, firmware 4.0.25, over USB `hidraw`) for the pen, the description and the battery. The
-codes of the buttons come from the analysis and have not been checked with the tablet yet.
+(Slate29, firmware 4.0.25, over USB `hidraw`) for the pen, the description, the battery and
+the two buttons.
 
 ## Sources
 
@@ -71,7 +71,6 @@ The dispatcher of incoming blocks is at `0x55D3B0` (jump table at `0x1803D40`).
 
 ## Pending
 
-1. Check the codes of the buttons with the tablet.
-2. Find out which bit turns the `0x11` blocks on.
-3. Identify the new blocks: the files on the SD card (Repaper Only mode) and the pressure (`pen3DPressure`).
-4. Bluetooth LE.
+1. Find out which bit turns the `0x11` blocks on.
+2. Identify the new blocks: the files on the SD card (Repaper Only mode) and the pressure (`pen3DPressure`).
+3. Bluetooth LE.
