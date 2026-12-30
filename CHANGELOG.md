@@ -5,10 +5,15 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `tablet --log FILE` writes what the pen does, to study it.
+
 ### Fixed
 
 - In graphics tablet mode, a pen left beside the tablet, too high or still on it kept a second pointer
-  on the screen. Now it is released until it moves over the tablet again.
+  on the screen. Now it is released until it moves over the tablet again, and the pointer that GNOME
+  leaves behind is taken out of sight.
 
 ### Changed
 

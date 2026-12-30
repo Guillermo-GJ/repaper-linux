@@ -20,8 +20,10 @@ class PenTrackerTest(unittest.TestCase):
         self.assertEqual(self.tracker.update(self.pen(21300, 500), 0), (0, 0))
 
     def test_a_pen_beside_the_tablet_is_not_in_use(self):
-        just_out = self.pen(21300 + 3 * UNIT, 500)
-        self.assertIsNotNone(self.tracker.update(just_out, 0))
+        self.assertIsNotNone(self.tracker.update(self.pen(21300 + UNIT // 2, 500), 0))
+        self.assertIsNone(self.tracker.update(self.pen(21300 + 3 * UNIT, 500), 0))
+        writing = self.pen(21300 + 3 * UNIT, 500, contact=True)
+        self.assertIsNotNone(self.tracker.update(writing, 0))
         beside = self.pen(21300 + 30 * UNIT, 500 - 20 * UNIT)
         self.assertIsNone(self.tracker.update(beside, 0))
 
